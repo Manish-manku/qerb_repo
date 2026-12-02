@@ -1,0 +1,240 @@
+{
+  "definitions": {
+    "admitted": "sum(seeds_by_tag.values()): requests that produced a seed (incl. fallback:local)",
+    "attempted_upstream_bytes": "api_calls * n_req: bytes requested upstream, incl. calls that charged 0",
+    "budget.b_quota": "finite upstream byte budget of the run (null if unbounded)",
+    "budget.budget_utilization": "quota_debited_total / b_quota (null if unbounded or b_quota == 0)",
+    "budget.charged_bytes_by_kind": "sum of ext_bytes_charged by request kind, from the trace",
+    "budget.charged_bytes_clone / charged_bytes_nonclone": "charged bytes of clone requests / of boot, tick and traffic requests",
+    "budget.quota_exhausted_t": "t_request of the first trace row with fallback_reason quota (null if none)",
+    "budget.quota_fallback_by_kind": "quota fallbacks by request kind (counts attempts, not bursts)",
+    "budget.quota_remaining_end": "quota remaining at the end of the run (null if unbounded)",
+    "budget.reserve_bytes": "b_quota * reserve_pct // 100 under P4, null otherwise",
+    "budget.reserve_pct": "configured reserve percentage (only used by P4's PriorityQuotaGuard)",
+    "bytes_per_admitted_reseed": "quota_debited_total / admitted (null if admitted == 0)",
+    "clone_exposure.unreseeded_connections": "per clone child: sum of connection deltas with t_clone <= t < t_reseed (or to end of run if unclosed); a proxy",
+    "clone_protection.clone_hybrid_closure_ratio": "TVulnRecords tagged real+local, mock+local or simulated+local divided by clone children (closed plus unclosed); null if no clones. A closure by fallback:local or local, or an unclosed clone, does not count. P0 yields 0.0 because it never uses upstream. T_vuln = 0 from a quota fallback is NOT safe: it is a degraded local seed.",
+    "clones_unclosed": "clone children whose pending_clone is still True at the end of the run",
+    "containers_never_seeded": "containers with reseed_count == 0 at the end",
+    "effective_hybrid_bytes": "32 * mixed_seeds: conditioned seed bytes produced from upstream",
+    "ew_exposure_integral": "fleet unreseeded EW integrated over virtual time (connection-seconds), piecewise constant, sampled after each event",
+    "fallback_by_kind": "fallback:local seeds counted by request kind, from the trace",
+    "fallback_ratio": "fallback_total / admitted (null if admitted == 0)",
+    "latency_ms.all": "nearest-rank p50/p95/p99 of charged virtual latency, all non-suppressed results",
+    "latency_ms.upstream_attempted": "same, excluding tag local and fallback reason quota",
+    "peak_unreseeded_ew": "max over the run of one container's ew_total - ew_at_last_reseed, sampled right after each connection update",
+    "quota_debited_total": "bytes actually debited from the quota (ok blocks and health-fault blocks)",
+    "real_quantum_bytes": "bytes tagged real or real+local, via mixer.real_quantum_bytes",
+    "requests_total": "admitted + suppressed",
+    "suppressed": "L1Metrics.suppressed: cooldown-blocked attempts (not fallbacks)",
+    "t_vuln": "T_vuln = t_complete - t_clone of the first reseeded result after a clone (seconds)",
+    "upstream_efficiency_ratio": "mixed_seeds / api_calls (null if api_calls == 0)"
+  },
+  "meta": {
+    "caveats": [
+      "T_cool is per-container: a new clone child or newly booted container has no earlier admitted attempt, so T_cool does not limit boot waves (S2) or clone storms (S3).",
+      "Quota is unbounded in S1-S5, so nothing limits boot waves or clone storms; only B_quota can (S6 tight_budget, or --b-quota).",
+      "P0 exposure grows because P0 never reseeds on traffic.",
+      "The suppressed count counts ATTEMPTS, not bursts; it is inflated under P3 because a suppressed traffic request is re-requested on every later on_connections call.",
+      "The router's CooldownGuard is the single authority for the last admitted time.",
+      "Clone exposure is a proxy for connections during T_vuln, not an attack measurement.",
+      "Only the simulated source is reproducible, and it is a classical stand-in, not quantum.",
+      "P4 enforces priority by refusing non-clone requests, which fall back to local immediately.",
+      "A refused request still uses up its cooldown admission. The cooldown is per container id, so this only delays that same container's later requests. It never affects a clone child, which has a new id (and no earlier admission) even when its parent's cooldown is active.",
+      "S6 budget numbers are defaults chosen so the budget binds and are not calibrated to any real API plan.",
+      "In S6 the budget is what finally limits a clone storm (T_cool never does, it is per container)."
+    ],
+    "framing": "QRNG-assisted seeding is not claimed stronger than os.urandom in healthy conditions; this benchmark measures budget, latency, exposure and degradation",
+    "params": {
+      "config": {
+        "b_quota": null,
+        "clone_bypasses_cooldown": true,
+        "interval_s": 30.0,
+        "n_req": 64,
+        "quota": "unbounded",
+        "reserve_pct": 20,
+        "t_cool_s": 10.0,
+        "t_timeout_ms": 2000.0,
+        "theta_conn": 50
+      },
+      "duration_s": 240.0,
+      "scenario": {
+        "child_conn_hi": 5,
+        "child_conn_lo": 1,
+        "clone_every_s": 10.0,
+        "clone_start_s": 20.0,
+        "duration_s": 240.0,
+        "n_containers": 20,
+        "phases": [
+          [
+            0.0,
+            60.0,
+            "normal",
+            null
+          ],
+          [
+            60.0,
+            90.0,
+            "normal",
+            3000
+          ],
+          [
+            90.0,
+            120.0,
+            "throttled",
+            null
+          ],
+          [
+            120.0,
+            150.0,
+            "unavailable",
+            null
+          ],
+          [
+            150.0,
+            180.0,
+            "normal",
+            1500
+          ],
+          [
+            180.0,
+            240.0,
+            "normal",
+            null
+          ]
+        ],
+        "traffic_hi": 3,
+        "traffic_lo": 1,
+        "traffic_step_s": 10.0
+      },
+      "tick_s": 1.0
+    },
+    "policy": "P0",
+    "quantum_entropy_used": false,
+    "scenario_id": "S5",
+    "scenario_info": {},
+    "scenario_name": "upstream_degraded",
+    "schema_version": "2",
+    "seed": 3,
+    "source": "simulated",
+    "source_note": "only the simulated source is reproducible; it is a classical stand-in, not quantum; mock/real bytes are not reproducible; latency and faults are always modeled"
+  },
+  "metrics": {
+    "budget": {
+      "b_quota": null,
+      "budget_utilization": null,
+      "charged_bytes_by_kind": {
+        "boot": 0,
+        "clone": 0,
+        "tick": 0,
+        "traffic": 0
+      },
+      "charged_bytes_clone": 0,
+      "charged_bytes_nonclone": 0,
+      "quota_exhausted_t": null,
+      "quota_fallback_by_kind": {
+        "boot": 0,
+        "clone": 0,
+        "tick": 0,
+        "traffic": 0
+      },
+      "quota_remaining_end": null,
+      "reserve_bytes": null,
+      "reserve_pct": 20
+    },
+    "bytes": {
+      "attempted_upstream_bytes": 0,
+      "bytes_per_admitted_reseed": 0.0,
+      "discarded_bytes": {},
+      "effective_hybrid_bytes": 0,
+      "ext_bytes_by_tag": {},
+      "mixed_seeds": 0,
+      "quota_debited_total": 0,
+      "real_quantum_bytes": 0
+    },
+    "clone_exposure": {
+      "clones_with_exposure": 0,
+      "unreseeded_connections_max": 0,
+      "unreseeded_connections_total": 0
+    },
+    "clone_protection": {
+      "clone_children": 23,
+      "clone_hybrid_closure_ratio": 0.0,
+      "closed_hybrid": 0
+    },
+    "exposure": {
+      "containers_never_seeded": 0,
+      "ew_exposure_integral": 153040.0,
+      "fleet_max_unreseeded_ew_end": 57,
+      "fleet_unreseeded_ew_end": 1523,
+      "peak_unreseeded_ew": 57
+    },
+    "latency_ms": {
+      "all": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "upstream_attempted": {
+        "p50": null,
+        "p95": null,
+        "p99": null
+      }
+    },
+    "requests": {
+      "admitted": 43,
+      "containers_total": 43,
+      "cooldown_bypassed": 0,
+      "degraded_reseed_count": 0,
+      "events_by_type": {
+        "boot": 20,
+        "clone": 23,
+        "conn": 756,
+        "tick": 240
+      },
+      "fallback_ratio": 0.0,
+      "fallback_total": 0,
+      "requests_total": 43,
+      "suppressed": 0
+    },
+    "seeds_by_tag": {
+      "local": 43
+    },
+    "t_vuln": {
+      "by_tag": {
+        "local": 23
+      },
+      "clone_children": 23,
+      "clones_unclosed": 0,
+      "count": 23,
+      "count_degraded": 0,
+      "max": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "sum": 0.0
+    },
+    "upstream": {
+      "api_calls": 0,
+      "failed": 0,
+      "fallback_by_kind": {
+        "boot": 0,
+        "clone": 0,
+        "tick": 0,
+        "traffic": 0
+      },
+      "fallbacks": {
+        "health": 0,
+        "quota": 0,
+        "source_error": 0,
+        "throttled": 0,
+        "timeout": 0,
+        "unavailable": 0
+      },
+      "health_faults": 0,
+      "throttled": 0,
+      "timeouts": 0,
+      "upstream_efficiency_ratio": null
+    }
+  }
+}

@@ -1,0 +1,1 @@
+"""Mock QRNG service."""

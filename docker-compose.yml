@@ -1,0 +1,5 @@
+services:
+  mock-qrng:
+    build: ./mock_qrng
+    ports:
+      - "8008:8008"
