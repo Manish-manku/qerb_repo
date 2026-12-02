@@ -701,7 +701,3 @@ Contributions are welcome. Please:
 2. Keep layer boundaries intact: policies only decide, L3 only does bookkeeping, only the runner advances the clock.
 3. Add or update tests, and run `python -m pytest -q` before opening a pull request.
 4. Never write seed bytes, timestamps, or file-system paths into outputs.
-
-**License:** *add your license here (for example MIT) and include a `LICENSE` file.*
-
-**Author / citation:** *add your name, affiliation, and preferred citation here.*
